@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>When should a chatbot abstain? | RAG threshold lab</title>
+<meta name="description" content="Replay nine labelled retrieval scores. Change the cutoff to see which questions wrongly pass to a model and which useful answers get blocked.">
+<link rel="canonical" href="https://umaidsid.github.io/rag-threshold-lab/">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ee;color:#172e29;font:17px/1.5 system-ui,sans-serif}
+main{max-width:975px;margin:auto;padding:30px 5% 60px}header,footer,.line,.row,.stats{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header,footer{border-bottom:1px solid #acbbb1;padding:0 0 16px;font:600 13px monospace;letter-spacing:.04em}
+header span:before{content:"";display:inline-block;background:#108057;width:12px;height:12px;border-radius:50%;margin-right:9px}
+a{color:#096842;text-underline-offset:4px}h1{font:normal clamp(36px,6vw,62px)/1.07 Georgia,serif;letter-spacing:-.045em;margin:38px 0 14px}
+p{max-width:70ch;margin:12px 0 24px}section{background:#153d34;color:white;padding:20px 26px;border-radius:18px}
+output{font:600 26px monospace;color:#dcf79c}input{width:100%;accent-color:#d0ef85;height:26px;margin:10px 0 14px;cursor:pointer}
+button{font:inherit;font-size:14px;cursor:pointer;padding:6px 12px;background:transparent;color:inherit;border:1px solid #98b4a6;border-radius:22px}
+button:hover,button:focus-visible{background:#deffa1;color:#163329}
+.stats{border-top:1px solid #53776b;margin-top:16px;padding-top:16px;justify-content:start;gap:6%;font-size:14px}
+b{display:block;font:600 23px monospace}.line{flex-wrap:wrap;justify-content:start;gap:7px}label{margin-right:auto;font-weight:600}
+h2{font-size:22px;margin:32px 0 8px}.row{display:grid;grid-template-columns:1fr 25% 46px 118px;border-bottom:1px solid #cdd7cf;padding:11px 0;font-size:15px}
+.track{background:#dce2da;height:12px;border-radius:3px;position:relative}
+.track:after{content:"";position:absolute;left:var(--cut);top:-4px;width:2px;height:20px;background:#142721}
+.bar{display:block;height:100%;background:#22815d;border-radius:3px}
+.bad .bar{background:#c44921}.bad strong{color:#a1340e}.row strong{font-size:14px}
+small{font-size:14px;color:#455e53;display:block}footer{border-top:1px solid #acbbb1;border-bottom:0;padding:18px 0;flex-wrap:wrap}
+@media(max-width:650px){.row{grid-template-columns:1fr 42px 108px;gap:6px}.q{grid-column:1/-1}.stats{align-items:start;gap:12px}section{padding:17px}header{font-size:12px}}
+</style>
+</head>
+<body>
+<main>
+<header><span>RETRIEVAL LAB / 01</span><a href="https://www.aitechbom.site/">AI Techbom</a></header>
+<h1>When should a chatbot abstain?</h1>
+<p>A shop has documents about deliveries, returns and opening hours. A search always finds a closest passage, even for questions the shop never covered. Set the minimum score for passing that passage to a model.</p>
+<section aria-label="Threshold experiment">
+<div class="line"><label for="threshold">Minimum score</label><output id="score" for="threshold">0.29</output></div>
+<input type="range" id="threshold" min="0" max="100" value="29" aria-label="Minimum score in hundredths">
+<div class="line"><button data-t="0">Pass all</button><button data-t="29">Try 0.29</button><button data-t="50">Try 0.50</button><button data-t="70">Block all nine</button></div>
+<div class="stats" aria-live="polite"><div><b id="correct">9 / 9</b>Correct decisions</div><div><b id="passed">0</b>Unsupported passes</div><div><b id="blocked">0</b>Missed answers</div></div>
+</section>
+<h2>Replay the nine questions</h2>
+<small>The vertical line marks your cutoff. Scores at or above it pass. An orange bar marks a mistake.</small>
+<div id="rows"></div>
+<noscript>Enable JavaScript to replay the scores. At 0.29 all six supported questions pass and the three unsupported ones are held back.</noscript>
+<h2>Try the question about Eid</h2>
+<p>At 0.50 the bot would withhold the opening hours even though the shop has a holiday policy. At 0.24 it would pass a delivery passage for an instalment question. In this sample, cutoffs above 0.24 and up to 0.33 separate the two groups.</p>
+<p>These are rounded top scores from the <a href="https://www.aitechbom.site/insights/rag-tutorial">TypeScript retrieval tutorial</a>. This replay uses the displayed two-decimal values, so boundary decisions can differ from a full-precision run. A pass tests retrieval, not the quality of a generated answer.</p>
+<p>For your own system, label new questions separately and check the cutoff on that unseen set. Include both plausible requests with missing evidence and unusual phrasings of known questions.</p>
+<footer><span>9 fixed examples · Runs locally</span><a href="https://github.com/Umaidsid/rag-threshold-lab">View source ↗</a></footer>
+</main>
+<script>
+const cases=[
+["Is there a delivery charge?",65,true],
+["Can I bring back something I bought last week?",57,true],
+["Can I return antibiotics I no longer need?",55,true],
+["How late can I order and still get it today?",50,true],
+["What time do you close?",50,true],
+["Are you open on Eid?",33,true],
+["Can I pay in instalments?",24,false],
+["Do you offer home blood tests?",19,false],
+["Do you sell laptops?",17,false]];
+const el=id=>document.getElementById(id);
+const slider=el("threshold");
+const decimal=n=>(n/100).toFixed(2);
+function render(){
+ const cutoff=Number(slider.value);
+ el("score").textContent=decimal(cutoff);
+ slider.setAttribute("aria-valuetext",decimal(cutoff));
+ el("rows").style.setProperty("--cut",cutoff+"%");
+ let missed=0,unsupported=0;
+ el("rows").innerHTML=cases.map(([question,value,known])=>{
+  const pass=value>=cutoff;
+  if(pass&&!known)unsupported++;
+  if(!pass&&known)missed++;
+  const result=pass?(known?"Pass":"False pass"):(known?"False refusal":"Abstain");
+  return '<div class="row '+(pass===known?'':'bad')+'"><span class="q">'+question+'</span><div class="track" aria-hidden="true"><span class="bar" style="width:'+value+'%"></span></div><code>'+decimal(value)+'</code><strong>'+result+'</strong></div>';
+ }).join("");
+ el("correct").textContent=(cases.length-missed-unsupported)+" / "+cases.length;
+ el("passed").textContent=unsupported;
+ el("blocked").textContent=missed;
+}
+slider.addEventListener("input",render);
+document.querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>{slider.value=btn.dataset.t;render()}));
+render();
+</script>
+</body>
+</html>
